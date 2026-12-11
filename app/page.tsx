@@ -1,69 +1,243 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowUpRight,
+  BookOpen,
+  ChevronDown,
+  Clock3,
+  FileText,
+  FileVideo,
+  GraduationCap,
+  Layers3,
+  Users,
+} from "lucide-react";
+import { AppShell, type Role } from "./components/AppShell";
+import { ResourcePreviewModal } from "./components/ResourcePreviewModal";
+import { LARGE_COURSE_MODULES, type Module, type Resource } from "./lib/course-datasets";
+import { usePersistedState } from "./lib/use-persisted-state";
+
+const COURSES = [
+  { name: "User Interface Design", code: "DESIGN 204", progress: 78, color: "#2864d8" },
+  { name: "Frontend Development", code: "CS 302", progress: 56, color: "#16a085" },
+  { name: "Product Management", code: "PM 101", progress: 32, color: "#d28a32" },
+] as const;
+
+const RECENT_ANNOUNCEMENTS = [
+  { id: 1, title: "New design assignment uploaded", meta: "UI Design · Professor Sarah", time: "2 hours ago", unread: true },
+  { id: 2, title: "Upcoming project submission", meta: "Frontend Development · Course update", time: "Yesterday", unread: false },
+] as const;
+
+export default function OverviewPage() {
+  const [role, setRole] = usePersistedState<Role>("scholera:role", "Professor");
+  const [modules] = usePersistedState<Module[]>("scholera:modules:large-course-v2", LARGE_COURSE_MODULES);
+  const [previewTarget, setPreviewTarget] = useState<{ moduleTitle: string; resource: Resource } | null>(null);
+
+  const isProfessor = role === "Professor";
+
+  const { visibleModulesCount, visibleMaterialsCount, publishedCount, recentMaterials } = useMemo(() => {
+    let modCount = 0;
+    let matCount = 0;
+    let published = 0;
+    const recent: { moduleTitle: string; resource: Resource }[] = [];
+
+    for (const mod of modules) {
+      if (mod.status === "Published") published++;
+      if (!isProfessor && mod.status !== "Published") continue;
+      modCount++;
+      matCount += mod.resources.length;
+      if (recent.length < 3) {
+        for (const res of mod.resources) {
+          recent.push({ moduleTitle: mod.title, resource: res });
+          if (recent.length >= 3) break;
+        }
+      }
+    }
+    return { visibleModulesCount: modCount, visibleMaterialsCount: matCount, publishedCount: published, recentMaterials: recent };
+  }, [modules, isProfessor]);
+
+  const studentCount = modules.length >= 15 ? 200 : modules.length === 0 ? 0 : 24;
+  const designProgress = modules.length === 0 ? 0 : Math.round((publishedCount / modules.length) * 100);
+
+  const stats = [
+    { label: "Active Courses", value: String(COURSES.length).padStart(2, "0"), note: "Currently enrolled", icon: BookOpen },
+    { label: isProfessor ? "Total Modules" : "Published Modules", value: String(visibleModulesCount).padStart(2, "0"), note: "Across DESIGN 204", icon: Layers3 },
+    { label: "Learning Materials", value: String(visibleMaterialsCount).padStart(2, "0"), note: "Slides, guides & videos", icon: FileText },
+    { label: "Enrolled Students", value: String(studentCount).padStart(2, "0"), note: "DESIGN 204 cohort", icon: Users },
+  ];
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <AppShell
+      activeNav="overview"
+      breadcrumb="Workspace / Overview"
+      role={role}
+      onRoleChange={setRole}
+      showNotificationDot
+    >
+      <section className="page-content">
+        <div className="welcome-row">
+          <div>
+            <span className="eyebrow">SCHOLERA WORKSPACE · {isProfessor ? "INSTRUCTOR" : "STUDENT"} VIEW</span>
+            <h1>Good day, Khilesh</h1>
+            <p>
+              {isProfessor
+                ? "Manage your semester modules, materials, and student updates in one place."
+                : "Here's what's happening with your learning today."}
+            </p>
+          </div>
+
+          <Link href="/modules" className="course-select">
+            <span className="course-select-label">DESIGN 204 · User Interface Design</span>
+            <ChevronDown size={16} aria-hidden="true" />
+          </Link>
+        </div>
+
+        <section className="hero-banner">
+          <div className="hero-copy">
+            <span className="hero-tag">YOUR LEARNING SPACE</span>
+            <h2>Make every day<br />a step forward.</h2>
+            <p>
+              {isProfessor
+                ? `Manage ${visibleModulesCount} modules, ${visibleMaterialsCount} resources, and ${studentCount} enrolled students.`
+                : "Stay focused, keep exploring, and make progress towards your learning goals."}
+            </p>
+            <Link href="/modules" className="hero-button">
+              {isProfessor ? "Manage modules" : "Explore modules"} <ArrowUpRight size={17} aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div className="hero-art" aria-hidden="true">
+            <div className="art-icon"><GraduationCap size={48} /></div>
+          </div>
+        </section>
+
+        <section className="stats-grid" aria-label="Overview statistics">
+          {stats.map(({ label, value, note, icon: Icon }) => (
+            <article className="stat-card" key={label}>
+              <div className="stat-icon" aria-hidden="true"><Icon size={20} /></div>
+              <h3>{value}</h3>
+              <strong>{label}</strong>
+              <span>{note}</span>
+            </article>
+          ))}
+        </section>
+
+        <div className="section-heading">
+          <div>
+            <h2>{isProfessor ? "Active courses" : "Continue learning"}</h2>
+            <p>Jump straight into course modules and resources.</p>
+          </div>
+          <Link href="/modules" className="text-link">
+            Open modules <ArrowUpRight size={15} aria-hidden="true" />
+          </Link>
+        </div>
+
+        <section className="course-grid" aria-label="Courses">
+          {COURSES.map((course) => {
+            const isDesignCourse = course.code === "DESIGN 204";
+            const progress = isDesignCourse ? designProgress : course.progress;
+            return (
+              <article className="course-card" key={course.code}>
+                <div className="course-top">
+                  <span>{course.code}</span>
+                  <span>{isDesignCourse ? `${visibleModulesCount} modules · ${studentCount} students` : "Active"}</span>
+                </div>
+                <h3>{course.name}</h3>
+                <div className="progress-info">
+                  <span>{isDesignCourse ? "Published progress" : "Course progress"}</span>
+                  <strong>{progress}%</strong>
+                </div>
+                <div
+                  className="progress-track"
+                  role="progressbar"
+                  aria-label={`${course.name} progress`}
+                  aria-valuenow={progress}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div style={{ width: `${progress}%`, backgroundColor: course.color }} />
+                </div>
+                <Link href="/modules" className="continue-button">
+                  {isProfessor ? "Open course modules" : "Continue learning"} <ArrowUpRight size={16} aria-hidden="true" />
+                </Link>
+              </article>
+            );
+          })}
+        </section>
+
+        <div className="bottom-grid">
+          <section className="content-panel">
+            <div className="panel-heading">
+              <div>
+                <h2>Recent materials</h2>
+                <p>Latest resources from DESIGN 204.</p>
+              </div>
+              <Link href="/modules" className="text-link">
+                See all <ArrowUpRight size={15} aria-hidden="true" />
+              </Link>
+            </div>
+
+            {recentMaterials.length === 0 ? (
+              <div className="resource-empty">
+                <span>No materials available yet.</span>
+              </div>
+            ) : (
+              recentMaterials.map(({ moduleTitle, resource }) => (
+                <div className="material-row" key={resource.id}>
+                  <div className="material-icon" aria-hidden="true">
+                    {resource.type === "Video" ? <FileVideo size={20} /> : <FileText size={20} />}
+                  </div>
+                  <div className="material-info">
+                    <strong>{resource.name}</strong>
+                    <span>{resource.type} · {resource.size}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="download-button"
+                    onClick={() => setPreviewTarget({ moduleTitle, resource })}
+                  >
+                    {isProfessor ? "Preview" : "Open"}
+                  </button>
+                </div>
+              ))
+            )}
+          </section>
+
+          <section className="content-panel announcement-panel">
+            <div className="panel-heading">
+              <div>
+                <h2>Announcements</h2>
+                <p>Latest course updates.</p>
+              </div>
+              <Link href="/announcements" className="text-link">
+                View all <ArrowUpRight size={15} aria-hidden="true" />
+              </Link>
+            </div>
+
+            {RECENT_ANNOUNCEMENTS.map((item) => (
+              <div className="announcement-item" key={item.id}>
+                <div className={`announcement-dot ${item.unread ? "" : "muted"}`} aria-hidden="true" />
+                <div>
+                  <strong>{item.title}</strong>
+                  <p>{item.meta}</p>
+                  <span><Clock3 size={13} aria-hidden="true" /> {item.time}</span>
+                </div>
+              </div>
+            ))}
+          </section>
+        </div>
+      </section>
+
+      {previewTarget && (
+        <ResourcePreviewModal
+          key={previewTarget.resource.id}
+          moduleTitle={previewTarget.moduleTitle}
+          resource={previewTarget.resource}
+          isProfessor={isProfessor}
+          onClose={() => setPreviewTarget(null)}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+      )}
+    </AppShell>
   );
 }
